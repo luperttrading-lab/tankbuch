@@ -86,6 +86,12 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
   Bild auf 1200 px, ≈ 1 ct je Foto. Antwort durchläuft dieselbe Kreuzprüfung; Fehler (Schlüssel, Netz) im Popup.
 - Ergebnis als Popup (`<dialog id="foto-karte">`): drei Werte nebeneinander, Prüfzeile, Herkunft („offline erkannt“ /
   „vom Claude-Bildmodell gelesen“), Verwerfen/Übernehmen. „Übernehmen“ nur bei bestandener Kreuzprüfung.
+- **Führung bei neuer Tankung** (v5.0, Lutz' Wunsch): beim Öffnen leuchtet die Kilometer-Zeile („Gefahren“, im
+  Stand-Modus „Kilometerstand“) pulsierend orange (`.hervor`); Tipp woanders hin nimmt sie zurück. Steht eine
+  Kilometerzahl drin, liegt ein großer Kamera-Knopf (`#btn-foto-gross`, `position:absolute` **in** der Karte, kein
+  Overlay) zwischen Beschriftung und Zahlen von „Getankt“/„Bezahlt“; rechts ~104 px bleiben zum Tippen frei,
+  Tipp dort = von Hand, Knopf weg. Zustände `hervorAus`/`kameraAus`, zurückgesetzt in `formularLeeren()`.
+  Nur Kilometer getippt → Verbrauchskarte zeigt weiter die letzte Tankung (ohne Historie „–“ statt 0,0).
 - Mehrere Fahrzeuge ja, Sync zwischen Geräten nein: Austausch über Export/Import „Zusammenführen“,
   Zuordnung über den Fahrzeugnamen (Groß/Klein egal). CNG/Strom bewusst nicht als Kraftstoff (kg/kWh).
 
@@ -95,6 +101,9 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
 - Oberfläche mit Playwright (Chromium, `is_mobile`, `has_touch`) bei 390×664, 390×763, 375×553, 430×833 prüfen;
   iOS-Fokusverhalten nachstellen (Feld fokussiert lassen, Knopf per `click()` im Skript auslösen).
 - Vor jedem Test `tankbuch.einstellungen` mit `eingerichtet:true` setzen, sonst erscheint die Einrichtungskarte.
+- Im Repo: `node tests/deute.test.js`, `python3 tests/oberflaeche_fuehrung.py`, `python3 tests/oberflaeche_anzeige.py`
+  (Playwright per `pip install playwright`; Cloud-Container werden neu aufgesetzt, Testdateien in /tmp gehen verloren).
+- Testfotos fehlen im Repo: Lutz' Aral-Foto (74,29 € / 34,73 l / 213,9 ct) ist mit dem alten Container weg.
 
 ## Offen
 - Querformat passt nicht ohne Scrollen.

@@ -13,7 +13,7 @@
 <link rel="manifest" href="./2-manifest.webmanifest">
 <title>Tankprotokoll</title>
 <script>
-const APP_VERSION = '4.9';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '5.0';          // bei JEDER Änderung hochzählen
 </script>
 <style>
 :root{
@@ -267,7 +267,19 @@ h3 .klein{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 .update.unten{top:auto;bottom:max(env(safe-area-inset-bottom),12px)}
 .update .btn{width:auto;padding:8px 14px;font-size:15px;background:#06240e;color:#fff;border-radius:10px;font-weight:600;flex:none}
 
-@media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+/* Führung beim Öffnen: erst Kilometer (Zeile leuchtet), dann großer Kamera-Knopf über Getankt/Bezahlt */
+#formular .karte{position:relative}
+.zeile.hervor{background:var(--o-weich);animation:hervor 1.8s ease-in-out infinite}
+.zeile.hervor .bez{color:var(--o1)}
+.zeile.hervor .feld input::placeholder{color:var(--o1)}
+.zeile.hervor:focus-within{animation:none;box-shadow:inset 0 0 0 2px var(--o1)}
+@keyframes hervor{0%,100%{box-shadow:inset 0 0 0 2px rgba(255,180,61,.95)} 50%{box-shadow:inset 0 0 0 2px rgba(255,180,61,.3)}}
+.foto-gross{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  padding:6px;border:0;border-radius:16px;background:linear-gradient(135deg,var(--o1),var(--o2));color:var(--o-ink);
+  font-size:13px;font-weight:700;line-height:1.15;text-align:center;box-shadow:0 6px 18px rgba(255,122,24,.35)}
+.foto-gross svg{width:30px;height:30px;flex:none}
+.foto-gross:active{filter:brightness(.93)}
+@media (prefers-reduced-motion: reduce){ *{transition:none !important} .zeile.hervor{animation:none;box-shadow:inset 0 0 0 2px var(--o1)} }
 </style>
 </head>
 <body>
@@ -280,7 +292,7 @@ h3 .klein{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 <main id="seite-start">
 <header class="kopf">
   <div>
-    <h1>Tankprotokoll<span class="version" id="version" role="button" tabindex="0">v4.9</span></h1>
+    <h1>Tankprotokoll<span class="version" id="version" role="button" tabindex="0">v5.0</span></h1>
     <button type="button" class="fahrzeug" id="fahrzeug" aria-label="Fahrzeug wechseln"></button>
   </div>
   <div class="kopf-knoepfe">
@@ -340,6 +352,7 @@ h3 .klein{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 <form id="formular" autocomplete="off" novalidate>
   <input type="file" accept="image/*" id="f-foto" hidden>
   <div class="karte">
+    <button type="button" class="foto-gross" id="btn-foto-gross" hidden aria-label="Zapfsäule fotografieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Zapfsäule<br>fotografieren</span></button>
     <label class="zeile">
       <span class="ikone"><img data-bild="10-kalender.png" alt=""></span>
       <span class="bez">Datum</span><input type="date" id="f-datum">
@@ -563,6 +576,7 @@ function fzKurz(f){ return f.spitzname || f.name || 'Fahrzeug'; }
 function meine(){ return eintraege.filter(e => e.fz === einst.aktiv); }
 function festschreiben(){ for (const f of einst.fahrzeuge) auswerten(eintraege.filter(e => e.fz === f.id)); }   // km je Fahrzeug getrennt ableiten
 let bearbeite = null;   // id des Eintrags, der gerade bearbeitet wird
+let hervorAus = false, kameraAus = false;                    // Führung: Kilometer-Hervorhebung / Kamera-Knopf weggetippt
 
 const fDatum = $('f-datum'), fLiter = $('f-liter'), fPreis = $('f-preis'), fKm = $('f-km'), fStand = $('f-stand'), fVoll = $('f-voll');
 const felder = [fDatum, fLiter, fPreis, fKm, fStand];
@@ -633,7 +647,7 @@ function unveraendert(){
 function hatVorStand(){ return meine().some(e => e.id !== bearbeite && e.stand != null); }
 
 function formularLeeren(){
-  bearbeite = null;
+  bearbeite = null; hervorAus = kameraAus = false;          // neue Tankung: Führung von vorn
   fDatum.value = heuteISO(); fLiter.value = ''; fPreis.value = ''; fKm.value = ''; fStand.value = ''; fVoll.checked = true;
   try { localStorage.removeItem(SCHL.entwurf); } catch (_) {}
 }
@@ -650,14 +664,16 @@ function einheitText(){ return einst.einheit === 1 ? '€ je km' : '€ je ' + e
 
 function aktualisiereAnzeige(){
   const temp = entwurfEintrag();
-  const leer = !bearbeite && temp.liter == null && temp.preis == null && temp.km == null && temp.stand == null;
+  // Nur Kilometer getippt (neue Reihenfolge: erst km, dann Foto): noch nichts Neues zu zeigen → letzte Tankung
+  const leer = !bearbeite && temp.liter == null && temp.preis == null;
   if (leer && meine().length){ zeigeLetzten(); return; }
   const basis = meine().filter(e => e.id !== temp.id);
   const { werte } = auswerten(basis.concat([temp]));
   const r = werte.get(temp.id);
   $('held-marke').textContent = bearbeite ? (unveraendert() ? 'Gespeichert ' + datumKurz(temp.datum) : 'Nicht gespeichert') : datumKurz(heuteISO());
-  $('a-verbrauch').textContent = fmt(r.verbrauch, 1);
-  $('a-kosten').textContent = fmt(r.kostenKm == null ? null : r.kostenKm * einst.einheit, einheitDec());
+  const ohneLiter = !(temp.liter > 0);                    // ohne Liter keine 0,0 l/100 km anzeigen, sondern „–“
+  $('a-verbrauch').textContent = ohneLiter ? '–' : fmt(r.verbrauch, 1);
+  $('a-kosten').textContent = ohneLiter || r.kostenKm == null ? '–' : fmt(r.kostenKm * einst.einheit, einheitDec());
   $('a-kosten-einheit').textContent = einheitText();
   $('a-literpreis').textContent = fmt(r.literpreis, 3);
 
@@ -714,8 +730,37 @@ function render(){
   $('w-abbrechen').hidden = !neuesFz;
   if (karte){ $('fahrzeug').textContent = neuesFz ? 'Neues Fahrzeug' : 'Erste Einrichtung'; $('version').textContent = 'v' + APP_VERSION; passeGroesseAn(); return; }
   if (fzWahlOffen) fzChips();
-  aktualisiereKopf(); aktualisiereAnzeige(); passeGroesseAn();
+  aktualisiereKopf(); aktualisiereAnzeige(); passeGroesseAn(); aktualisiereFuehrung();
 }
+// Führung für eine neue Tankung: (1) Kilometer-Zeile leuchtet, Tipp woanders hin nimmt sie zurück;
+// (2) sind die Kilometer drin, liegt ein großer Kamera-Knopf über Getankt/Bezahlt; rechts tippen = von Hand, Knopf weg.
+function kmFeld(){ return $('z-stand').hidden ? fKm : fStand; }
+function aktualisiereFuehrung(){
+  const neu = !bearbeite && !$('formular').hidden;
+  const feld = kmFeld(), kmDa = parseZahl(feld.value) > 0;
+  const leer = !fLiter.value.trim() && !fPreis.value.trim();
+  const hervor = neu && leer && !kmDa && !hervorAus;
+  [$('z-km'), $('z-stand')].forEach(z => z.classList.toggle('hervor', hervor && z === feld.closest('.zeile')));
+  const knopf = $('btn-foto-gross');
+  knopf.hidden = !(neu && leer && kmDa && !kameraAus);       // schon beim Tippen: mit offener Tastatur direkt antippbar
+  if (knopf.hidden) return;
+  // zwischen Beschriftung und Zahl legen: rechts bleiben ~104 px zum Tippen frei
+  const k = knopf.parentElement.getBoundingClientRect();
+  const z1 = fLiter.closest('.zeile'), z2 = fPreis.closest('.zeile');
+  const r1 = z1.getBoundingClientRect(), r2 = z2.getBoundingClientRect();
+  const links = Math.max(z1.querySelector('.bez').getBoundingClientRect().right, z2.querySelector('.bez').getBoundingClientRect().right) - k.left + 12;
+  Object.assign(knopf.style, { left: links + 'px', width: Math.max(80, k.width - 104 - links) + 'px',
+    top: (r1.top - k.top + 6) + 'px', height: (r2.bottom - r1.top - 12) + 'px' });
+}
+document.addEventListener('pointerdown', ev => {
+  const z = document.querySelector('.zeile.hervor');
+  if (z && !z.contains(ev.target)){ hervorAus = true; aktualisiereFuehrung(); }
+}, true);
+[fKm, fStand].forEach(f => f.addEventListener('blur', () => setTimeout(aktualisiereFuehrung, 0)));
+[fLiter, fPreis].forEach(f => f.addEventListener('focus', () => { if (!$('btn-foto-gross').hidden){ kameraAus = true; aktualisiereFuehrung(); } }));
+$('btn-foto-gross').addEventListener('click', () => $('btn-foto').click());
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ hervorAus = false; aktualisiereFuehrung(); } });   // „beim Öffnen“ auch nach Rückkehr
+window.addEventListener('resize', () => requestAnimationFrame(aktualisiereFuehrung));
 function fzChips(){
   $('fz-chips').innerHTML = einst.fahrzeuge.map(f => '<button type="button" data-fz="' + esc(f.id) + '"' + (f.id === einst.aktiv ? ' class="aktiv"' : '') + '>' + esc(fzKurz(f)) + '</button>').join('') +
     '<button type="button" class="plus" data-fz="__neu">＋ Fahrzeug</button>';
