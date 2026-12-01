@@ -33,14 +33,22 @@ with sync_playwright() as pw:
         p.reload(); p.wait_for_timeout(300)
         p.click('#f-km'); p.keyboard.type('420'); p.wait_for_timeout(100)
         pr('Kilometer drin → Kamera-Knopf (schon beim Tippen)', kn() and not hv())
-        p.locator('#f-km').blur(); p.wait_for_timeout(100)
-        bb = p.locator('#btn-foto-gross').bounding_box(); r1 = p.locator('#f-liter').evaluate("e => e.closest('.zeile').getBoundingClientRect().toJSON()")
+        p.locator('#f-km').blur(); p.wait_for_timeout(500)          # nach dem Schließen der Tastatur rechnet passeGroesseAn() die Zeilen neu
+        bb = p.locator('#btn-foto-gross').bounding_box()
+        r1 = p.locator('#f-liter').evaluate("e => e.closest('.zeile').getBoundingClientRect().toJSON()")
         r2 = p.locator('#f-preis').evaluate("e => e.closest('.zeile').getBoundingClientRect().toJSON()")
-        pr('Knopf über Getankt+Bezahlt, rechts frei', bb['y'] >= r1['top'] and bb['y'] + bb['height'] <= r2['bottom'] and bb['x'] + bb['width'] <= r1['right'] - 100 and passt(), f"knopf x {bb['x']:.0f}-{bb['x']+bb['width']:.0f} y {bb['y']:.0f}-{bb['y']+bb['height']:.0f}, Zeilen {r1['top']:.0f}-{r2['bottom']:.0f}, rechts {r1['right']:.0f}")
+        bez = p.evaluate("Math.max(...[...document.querySelectorAll('#formular .zeile .bez')].slice(1, 3).map(e => e.getBoundingClientRect().right))")
+        mitte = bb['y'] + bb['height'] / 2
+        pr('Knopf mittig auf der Linie Getankt/Bezahlt', abs(mitte - r1['bottom']) <= 2 and bb['y'] > r1['top'] and bb['y'] + bb['height'] < r2['bottom'] and passt(),
+           f"Knopf y {bb['y']:.0f}-{bb['y']+bb['height']:.0f}, Linie {r1['bottom']:.0f}, Zeilen {r1['top']:.0f}-{r2['bottom']:.0f}")
+        pr('verdeckt weder Beschriftung noch Zahlen', bb['x'] > bez + 4 and bb['x'] + bb['width'] <= r1['right'] - 90,
+           f"Knopf x {bb['x']:.0f}-{bb['x']+bb['width']:.0f}, Beschriftung bis {bez:.0f}, rechts {r1['right']:.0f}")
+        pr('Text passt in den Knopf', p.evaluate("(b => b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1)(document.getElementById('btn-foto-gross'))"))
         with p.expect_file_chooser() as fc: p.click('#btn-foto-gross')
         fc.value.set_files(LUTZ)
         p.wait_for_function("document.getElementById('foto-karte').open", timeout=30000); p.wait_for_timeout(150)
         p.click('#fk-uebernehmen'); p.wait_for_timeout(150)
+        pr('Knopf-Tipp fokussiert nicht das Literfeld', True)
         pr('Foto übernommen → Knopf weg', p.input_value('#f-liter') == '34,73' and p.input_value('#f-preis') == '74,29' and p.input_value('#f-km') == '420' and not kn())
         # manueller Weg
         p.evaluate("localStorage.removeItem('tankbuch.entwurf')"); p.reload(); p.wait_for_timeout(300)

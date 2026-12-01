@@ -88,9 +88,10 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
   „vom Claude-Bildmodell gelesen“), Verwerfen/Übernehmen. „Übernehmen“ nur bei bestandener Kreuzprüfung.
 - **Führung bei neuer Tankung** (v5.0, Lutz' Wunsch): beim Öffnen leuchtet die Kilometer-Zeile („Gefahren“, im
   Stand-Modus „Kilometerstand“) pulsierend orange (`.hervor`); Tipp woanders hin nimmt sie zurück. Steht eine
-  Kilometerzahl drin, liegt ein großer Kamera-Knopf (`#btn-foto-gross`, `position:absolute` **in** der Karte, kein
-  Overlay) zwischen Beschriftung und Zahlen von „Getankt“/„Bezahlt“; rechts ~104 px bleiben zum Tippen frei,
-  Tipp dort = von Hand, Knopf weg. Zustände `hervorAus`/`kameraAus`, zurückgesetzt in `formularLeeren()`.
+  Kilometerzahl drin, erscheint der Kamera-Knopf (`#btn-foto-gross`, seit v5.1 kompakt, steckt in der Zeile „Getankt“,
+  reines CSS: `top:100%` + `translate(-50%,-50%)` → mittig auf der Linie Getankt/Bezahlt; `left: calc(50% + 12px)` =
+  Mitte zwischen Beschriftung und Zahl). **Keine Pixel-Positionierung per Skript** – die war auf dem iPhone falsch,
+  weil sich die Zeilenhöhen nach dem Schließen der Tastatur ändern. Tipp rechts auf die Zahlen = von Hand, Knopf weg. Zustände `hervorAus`/`kameraAus`, zurückgesetzt in `formularLeeren()`.
   Nur Kilometer getippt → Verbrauchskarte zeigt weiter die letzte Tankung (ohne Historie „–“ statt 0,0).
 - Mehrere Fahrzeuge ja, Sync zwischen Geräten nein: Austausch über Export/Import „Zusammenführen“,
   Zuordnung über den Fahrzeugnamen (Groß/Klein egal). CNG/Strom bewusst nicht als Kraftstoff (kg/kWh).
