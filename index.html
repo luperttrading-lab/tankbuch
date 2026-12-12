@@ -13,7 +13,7 @@
 <link rel="manifest" href="./2-manifest.webmanifest">
 <title>Tankprotokoll</title>
 <script>
-const APP_VERSION = '5.2';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '5.3';          // bei JEDER Änderung hochzählen
 </script>
 <style>
 :root{
@@ -55,6 +55,12 @@ svg{display:block;flex:none}
 .zahnrad{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#2a2e38;border:1px solid rgba(255,255,255,.06)}
 /* Asset 11 (Zahnrad) war dunkelgrau – auf dem dunklen Knopf unsichtbar; Form beibehalten, Farbe auf Hellgrau gesetzt */
 .zahnrad img{display:block;width:22px;height:22px}
+.zahnrad.faellig{position:relative}
+.zahnrad.faellig::after{content:"";position:absolute;top:0;right:0;width:11px;height:11px;border-radius:50%;background:var(--o1);box-shadow:0 0 0 2px #1b1e27}
+.sicherung-stand{color:var(--muted);font-size:13px;line-height:1.45;margin:0 4px 8px}
+.sicherung-stand:empty{display:none}
+.sicherung-stand.faellig{color:var(--o1)}
+#btn-export.faellig{box-shadow:inset 0 0 0 2px var(--o1);color:var(--o1)}
 .kopf-knoepfe{display:flex;gap:10px;flex:none}
 .kamera{color:var(--o1)} .kamera svg{width:21px;height:21px}
 /* Foto-Ergebnis: einziges echtes Popup der App (<dialog>, Lutz' Wunsch seit v4.7) */
@@ -293,7 +299,7 @@ h3 .klein{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 <main id="seite-start">
 <header class="kopf">
   <div>
-    <h1>Tankprotokoll<span class="version" id="version" role="button" tabindex="0">v5.2</span></h1>
+    <h1>Tankprotokoll<span class="version" id="version" role="button" tabindex="0">v5.3</span></h1>
     <button type="button" class="fahrzeug" id="fahrzeug" aria-label="Fahrzeug wechseln"></button>
   </div>
   <div class="kopf-knoepfe">
@@ -454,6 +460,7 @@ h3 .klein{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
     </div>
     <p class="erklaerung" id="e-apikey-text">Zapfsäulen-Fotos werden zuerst offline gelesen. Nur wenn das unsicher ist und hier ein Anthropic-API-Schlüssel steht, geht das Foto an das Claude-Bildmodell (etwa 1 Cent je Foto, über dein Anthropic-Konto). Der Schlüssel bleibt auf diesem Gerät und ist nicht Teil der Sicherung.</p>
     <h3>Daten</h3>
+    <p class="sicherung-stand" id="sicherung-stand"></p>
     <div class="aktionen" style="margin-top:0">
       <button type="button" class="sekundaer" id="btn-export">Sicherung exportieren</button>
       <button type="button" class="sekundaer" id="btn-import">Sicherung importieren</button>
@@ -558,7 +565,7 @@ const BILD = {
 const $ = id => document.getElementById(id);
 document.querySelectorAll('img[data-bild]').forEach(i => { i.src = BILD[i.dataset.bild]; });
 const SCHL = { eintraege: 'tankbuch.eintraege', einst: 'tankbuch.einstellungen', entwurf: 'tankbuch.entwurf', gesehen: 'tankbuch.gesehen',
-               apikey: 'tankbuch.apikey' };   // apikey: nur lokal, bewusst nicht in einst (sonst landet er im Export)
+               apikey: 'tankbuch.apikey', sicherung: 'tankbuch.sicherung' };   // apikey: nur lokal, bewusst nicht in einst (sonst landet er im Export)
 const nfCache = {};
 function fmt(x, dec){
   if (x == null || !isFinite(x)) return '–';
@@ -582,6 +589,7 @@ function neueId(){ return Date.now().toString(36) + Math.random().toString(36).s
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 let eintraege = lade(SCHL.eintraege, []);
+let sicherung = lade(SCHL.sicherung, {});                // { zeit: ms des letzten Exports } – nur lokal, nicht Teil der Sicherung
 const einstVorhanden = !!lade(SCHL.einst, null);        // gab es vor diesem Start schon Einstellungen?
 let einst = Object.assign({ einheit: 1, kmModus: 'trip', fahrzeug: '', kraftstoff: '', zeitraum: '12m', monatsModus: 'verursacht', migration: 0, eingerichtet: false }, lade(SCHL.einst, {}));
 if (einst.migration < 1){                                   // einmalig: alte Voreinstellungen ablösen, eigene Eingaben bleiben
@@ -602,6 +610,21 @@ function aktivFz(){ return einst.fahrzeuge.find(f => f.id === einst.aktiv) || ei
 function fzText(f){ return [f.spitzname ? '„' + f.spitzname + '“' : '', f.name, f.kraftstoff].filter(Boolean).join(' · '); }
 function fzKurz(f){ return f.spitzname || f.name || 'Fahrzeug'; }
 function meine(){ return eintraege.filter(e => e.fz === einst.aktiv); }
+// Sicherungs-Erinnerung: die Einträge liegen nur auf diesem Gerät. Gezählt werden Tankungen (alle Fahrzeuge),
+// die nach dem letzten Export angelegt wurden; ab SICHERUNG_AB gibt es Punkt am ⚙, Hinweis nach dem Speichern, Markierung am Export.
+const SICHERUNG_AB = 3;
+function ungesichert(){ return sicherung.zeit ? eintraege.filter(e => (e.ts || 0) > sicherung.zeit).length : eintraege.length; }
+function aktualisiereSicherung(){
+  const n = ungesichert(), faellig = n >= SICHERUNG_AB;
+  $('btn-einstellungen').classList.toggle('faellig', faellig);
+  $('btn-einstellungen').setAttribute('aria-label', faellig ? 'Einstellungen – Sicherung fällig' : 'Einstellungen');
+  $('btn-export').classList.toggle('faellig', faellig);
+  const p = $('sicherung-stand'); p.classList.toggle('faellig', faellig);
+  p.textContent = !eintraege.length ? ''
+    : !sicherung.zeit ? 'Noch nie gesichert – ' + n + (n === 1 ? ' Tankung liegt' : ' Tankungen liegen') + ' nur auf diesem Gerät.'
+    : 'Letzte Sicherung: ' + new Date(sicherung.zeit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      + (n ? ' – seitdem ' + n + (n === 1 ? ' neue Tankung.' : ' neue Tankungen.') : ' – alles gesichert.');
+}
 function festschreiben(){ for (const f of einst.fahrzeuge) auswerten(eintraege.filter(e => e.fz === f.id)); }   // km je Fahrzeug getrennt ableiten
 let bearbeite = null;   // id des Eintrags, der gerade bearbeitet wird
 let hervorAus = false, kameraAus = false;                    // Führung: Kilometer-Hervorhebung / Kamera-Knopf weggetippt
@@ -747,6 +770,7 @@ function aktualisiereKopf(){
 }
 let neuesFz = false, fzWahlOffen = false, fotoErgebnis = null;   // fotoErgebnis: Inhalt des Foto-Popups
 function render(){
+  aktualisiereSicherung();
   const karte = !einst.eingerichtet || neuesFz;
   $('einrichtung').hidden = !karte;
   document.querySelector('.held').hidden = karte;
@@ -1280,7 +1304,9 @@ $('formular').addEventListener('submit', ev => {
     return;
   }
   speichereEntwurf(); render(); if (!$('historie').hidden) renderHistorie();
-  showInfo(meldung, 2);
+  const offen = ungesichert();
+  if (offen >= SICHERUNG_AB) showInfo(meldung + ' · ' + offen + ' Tankungen ohne Sicherung – unter ⚙ exportieren', 5);
+  else showInfo(meldung, 2);
 });
 $('btn-abbrechen').addEventListener('click', () => { formularLeeren(); render(); });
 
@@ -1626,17 +1652,20 @@ $('btn-export').addEventListener('click', async () => {
   const inhalt = JSON.stringify({ app: 'Tankprotokoll', version: APP_VERSION, exportiert: new Date().toISOString(), einstellungen: einst, eintraege }, null, 1);
   const name = 'tankprotokoll-' + heuteISO() + '.json';
   const blob = new Blob([inhalt], { type: 'application/json' });
+  const gesichert = () => { sicherung = { zeit: Date.now() }; speichere(SCHL.sicherung, sicherung); aktualisiereSicherung(); };
   try {
     const datei = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [datei] })){ await navigator.share({ files: [datei], title: 'Tankprotokoll' }); return; }
-  } catch (_) { /* abgebrochen oder nicht unterstützt → Download */ }
+    if (navigator.canShare && navigator.canShare({ files: [datei] })){ await navigator.share({ files: [datei], title: 'Tankprotokoll' }); gesichert(); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }   // Teilen abgebrochen: nichts gesichert. Andere Fehler (nicht unterstützt) → Download
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  gesichert();
 });
 $('btn-import').addEventListener('click', () => $('f-import').click());
 let importWartend = null;
 function importAusfuehren(ersetzen){
   const w = importWartend; if (!w) return;
+  const offenVorher = ungesichert();
   // Fahrzeuge der Datei den eigenen zuordnen – gleiche Fahrzeugbezeichnung = gleiches Auto
   const fe = w.einstellungen || {};
   const fremde = Array.isArray(fe.fahrzeuge) && fe.fahrzeuge.length ? fe.fahrzeuge
@@ -1655,6 +1684,7 @@ function importAusfuehren(ersetzen){
   w.gueltig.forEach(e => { const id = e.id || neueId(); map.set(id, Object.assign({ id, ts: e.ts || Date.now(), voll: e.voll !== false, km: null, stand: null }, e, { fz: zuordnung[e.fz] || fallback })); });
   eintraege = Array.from(map.values());
   festschreiben(); speichere(SCHL.eintraege, eintraege); speichere(SCHL.einst, einst);
+  if (!offenVorher){ sicherung = { zeit: Date.now() }; speichere(SCHL.sicherung, sicherung); }   // kommt aus einer Sicherung → nichts Neues offen
   importWartend = null; $('frage-import').hidden = true;
   formularLeeren(); render(); showInfo(w.gueltig.length + ' Einträge ' + (ersetzen ? 'übernommen' : 'zusammengeführt'), 3, $('btn-import'));
 }

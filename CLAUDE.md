@@ -22,7 +22,8 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
 ## Datenmodell (localStorage)
 - Schlüssel heißen weiterhin `tankbuch.*` (alter App-Name). **Nie umbenennen** – sonst sind die Daten weg.
   `tankbuch.eintraege`, `tankbuch.einstellungen`, `tankbuch.entwurf`, `tankbuch.gesehen`,
-  `tankbuch.apikey` (Anthropic-Schlüssel für die Foto-Rückfallebene – bewusst **nicht** in `einst`, damit er nie im Export landet).
+  `tankbuch.apikey` (Anthropic-Schlüssel für die Foto-Rückfallebene – bewusst **nicht** in `einst`, damit er nie im Export landet),
+  `tankbuch.sicherung` (`{zeit}` = Zeitpunkt des letzten Exports in ms; nur lokal, nicht im Export).
 - Eintrag: `{id, datum:'YYYY-MM-DD', liter, preis, km, stand, voll, ts, fz}`; `fz` = Fahrzeug-ID.
 - Einstellungen: `fahrzeuge:[{id,name,spitzname,kraftstoff}]`, `aktiv`, `einheit` (1/10/100),
   `kmModus` ('trip'|'stand'), `zeitraum`, `monatsModus` ('verursacht'|'gezahlt'), `eingerichtet`, `migration`.
@@ -101,6 +102,12 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
   weil sich die Zeilenhöhen nach dem Schließen der Tastatur ändern. Tipp rechts auf die Zahlen = von Hand, Knopf weg.
   Zustände `hervorAus`/`kameraAus`, zurückgesetzt in `formularLeeren()`.
   Nur Kilometer getippt → Verbrauchskarte zeigt weiter die letzte Tankung (ohne Historie „–“ statt 0,0).
+- **Sicherungs-Erinnerung** (v5.3, Lutz' Wunsch): gezählt werden Tankungen aller Fahrzeuge mit `ts` nach dem letzten Export
+  (`ungesichert()`; ohne Export alle). Ab `SICHERUNG_AB = 3`: oranger Punkt am ⚙, Zusatz im Banner nach dem Speichern,
+  Export-Knopf markiert. Stand als Text über dem Export-Knopf („Noch nie gesichert …“ / „Letzte Sicherung: …“).
+  Vermerkt wird nach geglücktem Teilen oder nach dem Download; **abgebrochenes Teilen zählt nicht** und löst keinen
+  Download mehr aus. Import bei nichts Ungesichertem → Stand gilt als gesichert. Bearbeitete oder gelöschte Einträge
+  zählen bewusst nicht mit. Test: `python3 tests/oberflaeche_sicherung.py`.
 - Mehrere Fahrzeuge ja, Sync zwischen Geräten nein: Austausch über Export/Import „Zusammenführen“,
   Zuordnung über den Fahrzeugnamen (Groß/Klein egal). CNG/Strom bewusst nicht als Kraftstoff (kg/kWh).
 
@@ -111,7 +118,7 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
   iOS-Fokusverhalten nachstellen (Feld fokussiert lassen, Knopf per `click()` im Skript auslösen).
 - Vor jedem Test `tankbuch.einstellungen` mit `eingerichtet:true` setzen, sonst erscheint die Einrichtungskarte.
 - Im Repo: `node tests/deute.test.js`, `node tests/rechenkern.test.js`, `python3 tests/oberflaeche_fuehrung.py`,
-  `python3 tests/oberflaeche_anzeige.py`, `python3 tests/oberflaeche_hinweise.py`
+  `python3 tests/oberflaeche_anzeige.py`, `python3 tests/oberflaeche_hinweise.py`, `python3 tests/oberflaeche_sicherung.py`
   (Playwright per `pip install playwright`; Cloud-Container werden neu aufgesetzt, Testdateien in /tmp gehen verloren).
 - Testfotos fehlen im Repo: Lutz' Aral-Foto (74,29 € / 34,73 l / 213,9 ct) ist mit dem alten Container weg.
 
@@ -120,8 +127,9 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
 - Zahlendreher-Hinweise (Liter, Literpreis, Verbrauch) gibt es seit v5.2. Die 66-l-Grenze gilt für alle Fahrzeuge
   gleich – bei einem zweiten Fahrzeug ggf. Tankvolumen je Fahrzeug. Schwellen (30 %/40 %) sind gesetzt, nicht aus
   Lutz' Daten geschätzt – bei Fehlalarmen anpassen.
-- Ideen, noch nicht entschieden: Erinnerung an die Sicherung (Daten liegen nur auf dem iPhone), Bordcomputer-Ø je
-  Tankung miterfassen (Abweichung systematisch messen), günstigeres Bildmodell für die Foto-Rückfallebene.
+- Ideen, noch nicht entschieden: Bordcomputer-Ø je Tankung miterfassen (Abweichung systematisch messen),
+  günstigeres Bildmodell für die Foto-Rückfallebene.
+- Sicherungs-Erinnerung: ob iOS das Teilen-Blatt bei „In Dateien sichern“ zuverlässig als Erfolg meldet, ist am Gerät ungeprüft.
 - Offline-Leser: Test an 17 echten Anzeigen (Ausschnitte aus Bildersuche-Screenshots, nicht im Repo wegen
   Urheberrecht, aufgeteilt in Entwicklung/Gegentest) + Lutz' Aral-Foto: v4.8 **0/17**, v4.9 **5/18 richtig, 0 falsch**
   (Entwicklung 4/9, Gegentest 1/9; viele Gegentest-Fälle sind winzige Vorschaubilder). Künstliche Varianten von
