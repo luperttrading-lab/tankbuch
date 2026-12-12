@@ -45,10 +45,12 @@ with sync_playwright() as pw:
            f"Knopf x {bb['x']:.0f}-{bb['x']+bb['width']:.0f}, Beschriftung bis {bez:.0f}, rechts {r1['right']:.0f}")
         pr('Text passt in den Knopf', p.evaluate("(b => b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1)(document.getElementById('btn-foto-gross'))"))
         with p.expect_file_chooser() as fc: p.click('#btn-foto-gross')
+        # der Knopf steckt in der <label>-Zeile „Getankt“: der Tipp darf das Literfeld nicht fokussieren (sonst wäre der Knopf sofort weg)
+        pr('Knopf-Tipp fokussiert nicht das Literfeld', p.evaluate("document.activeElement.id") != 'f-liter' and kn())
         fc.value.set_files(LUTZ)
         p.wait_for_function("document.getElementById('foto-karte').open", timeout=30000); p.wait_for_timeout(150)
         p.click('#fk-uebernehmen'); p.wait_for_timeout(150)
-        pr('Knopf-Tipp fokussiert nicht das Literfeld', True)
+        pr('Meldung passt zur Reihenfolge (Kilometer stehen schon drin)', p.text_content('#update-text') == 'Übernommen – jetzt speichern', p.text_content('#update-text'))
         pr('Foto übernommen → Knopf weg', p.input_value('#f-liter') == '34,73' and p.input_value('#f-preis') == '74,29' and p.input_value('#f-km') == '420' and not kn())
         # manueller Weg
         p.evaluate("localStorage.removeItem('tankbuch.entwurf')"); p.reload(); p.wait_for_timeout(300)

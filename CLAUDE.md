@@ -34,6 +34,13 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
 - Monatskosten „verursacht“: jede Tankung tagesanteilig auf die Tage seit der vorigen Tankung verteilt.
   Prüfwert: 50 € am 06.02., 72 € am 03.03. → Feb 113,36 €, März 8,64 €, Summe 122 €.
 - Beispielhistorie: 24 Monate, echte ADAC-Monatsmittel Super E10 (Stand 01.09.2026), schreibt nie in den Speicher.
+- Zahlendreher-Hinweise beim Speichern (`auffaellig()` im Rechenkern, seit v5.2) – **immer weich**: Hinweis-Banner,
+  derselbe Wert nochmal gespeichert = gewollt (`bestaetigt`, je Hinweis einzeln). Liter ≥ 66 (`LITER_HINWEIS`);
+  Literpreis außerhalb 0,80–3,50 €/l oder > 30 % neben dem Median der bis zu 3 Tankungen davor (≤ 180 Tage alt –
+  Median, damit ein Ausreißer wie Tanken im Ausland nicht nachwirkt); Verbrauch > 40 % neben dem eigenen Median
+  (ab 3 Werten), sonst außerhalb 3–25 l/100 km. Tests: `node tests/rechenkern.test.js`.
+- Speichern meldet Fehler ehrlich: nimmt `localStorage` nichts an, wird der Eintrag zurückgenommen und
+  „Nicht gespeichert …“ gezeigt (`speichere()` liefert true/false).
 
 ## Lutz' Fahrzeug
 - Ford Galaxy 2.0 EcoBlue Bi-Turbo Diesel, 177 kW (240 PS), Frontantrieb, Erstzulassung 05/2019.
@@ -51,7 +58,7 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
   Die App prüft strenger (±1,1 ct). Rechnet eine Säule den Preis aus einer feineren internen Menge,
   kann das „Nicht sicher“ ergeben [Vermutung, bisher nicht beobachtet; Aral-Foto passte exakt gerundet].
 - **Reihenfolge der Anzeigen**: in keiner gelesenen Vorschrift festgelegt (MID, OIML R 117, BEV E-24).
-  „Literpreis unten“ in `deute()` bleibt Annahme. BEV E-24: an jeder Anzeige die Bezeichnung (€, Liter/L/l, €/l).
+  „Literpreis unten“ in `deuteZeilen()` bleibt Annahme (alle echten Fotos bestätigen sie). BEV E-24: an jeder Anzeige die Bezeichnung (€, Liter/L/l, €/l).
 - **Ziffernhöhe** (OIML R 117-1 Nr. 5.1): Menge und Betrag ≥ 10 mm, Grundpreis nur ≥ 4 mm → Grundpreis oft kleiner.
   Vor jeder Abgabe Segmenttest („8888“, leer, Nullen) – Foto erst nach dem Tanken sinnvoll.
 - **Teilungswert** Menge i. d. R. 0,01 l. Beim Einhängen der Pistole kann die Anzeige noch um 0,01 l
@@ -91,7 +98,8 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
   Kilometerzahl drin, erscheint der Kamera-Knopf (`#btn-foto-gross`, seit v5.1 kompakt, steckt in der Zeile „Getankt“,
   reines CSS: `top:100%` + `translate(-50%,-50%)` → mittig auf der Linie Getankt/Bezahlt; `left: calc(50% + 12px)` =
   Mitte zwischen Beschriftung und Zahl). **Keine Pixel-Positionierung per Skript** – die war auf dem iPhone falsch,
-  weil sich die Zeilenhöhen nach dem Schließen der Tastatur ändern. Tipp rechts auf die Zahlen = von Hand, Knopf weg. Zustände `hervorAus`/`kameraAus`, zurückgesetzt in `formularLeeren()`.
+  weil sich die Zeilenhöhen nach dem Schließen der Tastatur ändern. Tipp rechts auf die Zahlen = von Hand, Knopf weg.
+  Zustände `hervorAus`/`kameraAus`, zurückgesetzt in `formularLeeren()`.
   Nur Kilometer getippt → Verbrauchskarte zeigt weiter die letzte Tankung (ohne Historie „–“ statt 0,0).
 - Mehrere Fahrzeuge ja, Sync zwischen Geräten nein: Austausch über Export/Import „Zusammenführen“,
   Zuordnung über den Fahrzeugnamen (Groß/Klein egal). CNG/Strom bewusst nicht als Kraftstoff (kg/kWh).
@@ -102,15 +110,18 @@ Stand bei Umzug aus dem Chat: **v4.3** (Oktober 2026).
 - Oberfläche mit Playwright (Chromium, `is_mobile`, `has_touch`) bei 390×664, 390×763, 375×553, 430×833 prüfen;
   iOS-Fokusverhalten nachstellen (Feld fokussiert lassen, Knopf per `click()` im Skript auslösen).
 - Vor jedem Test `tankbuch.einstellungen` mit `eingerichtet:true` setzen, sonst erscheint die Einrichtungskarte.
-- Im Repo: `node tests/deute.test.js`, `python3 tests/oberflaeche_fuehrung.py`, `python3 tests/oberflaeche_anzeige.py`
+- Im Repo: `node tests/deute.test.js`, `node tests/rechenkern.test.js`, `python3 tests/oberflaeche_fuehrung.py`,
+  `python3 tests/oberflaeche_anzeige.py`, `python3 tests/oberflaeche_hinweise.py`
   (Playwright per `pip install playwright`; Cloud-Container werden neu aufgesetzt, Testdateien in /tmp gehen verloren).
 - Testfotos fehlen im Repo: Lutz' Aral-Foto (74,29 € / 34,73 l / 213,9 ct) ist mit dem alten Container weg.
 
 ## Offen
 - Querformat passt nicht ohne Scrollen.
-- Plausibilitätsprüfung gegen Zahlendreher: Liter ab 66 l gibt es seit v4.4 (`LITER_HINWEIS`, Hinweis-Banner,
-  zweites Speichern mit gleichem Wert übernimmt). Kilometerstand und Preis fehlen noch.
-  Grenze gilt für alle Fahrzeuge gleich – bei einem zweiten Fahrzeug ggf. Tankvolumen je Fahrzeug.
+- Zahlendreher-Hinweise (Liter, Literpreis, Verbrauch) gibt es seit v5.2. Die 66-l-Grenze gilt für alle Fahrzeuge
+  gleich – bei einem zweiten Fahrzeug ggf. Tankvolumen je Fahrzeug. Schwellen (30 %/40 %) sind gesetzt, nicht aus
+  Lutz' Daten geschätzt – bei Fehlalarmen anpassen.
+- Ideen, noch nicht entschieden: Erinnerung an die Sicherung (Daten liegen nur auf dem iPhone), Bordcomputer-Ø je
+  Tankung miterfassen (Abweichung systematisch messen), günstigeres Bildmodell für die Foto-Rückfallebene.
 - Offline-Leser: Test an 17 echten Anzeigen (Ausschnitte aus Bildersuche-Screenshots, nicht im Repo wegen
   Urheberrecht, aufgeteilt in Entwicklung/Gegentest) + Lutz' Aral-Foto: v4.8 **0/17**, v4.9 **5/18 richtig, 0 falsch**
   (Entwicklung 4/9, Gegentest 1/9; viele Gegentest-Fälle sind winzige Vorschaubilder). Künstliche Varianten von

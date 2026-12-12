@@ -13,7 +13,7 @@
 <link rel="manifest" href="./2-manifest.webmanifest">
 <title>Tankprotokoll</title>
 <script>
-const APP_VERSION = '5.1';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '5.2';          // bei JEDER Änderung hochzählen
 </script>
 <style>
 :root{
@@ -293,7 +293,7 @@ h3 .klein{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 <main id="seite-start">
 <header class="kopf">
   <div>
-    <h1>Tankprotokoll<span class="version" id="version" role="button" tabindex="0">v5.1</span></h1>
+    <h1>Tankprotokoll<span class="version" id="version" role="button" tabindex="0">v5.2</span></h1>
     <button type="button" class="fahrzeug" id="fahrzeug" aria-label="Fahrzeug wechseln"></button>
   </div>
   <div class="kopf-knoepfe">
@@ -517,6 +517,33 @@ function gesamt(list){
            kostenKm: spanKm > 0 ? spanP / spanKm : null,
            literpreis: liter > 0 ? preis / liter : null };
 }
+// Weiche Hinweise gegen Zahlendreher – nie eine Sperre. list = übrige Einträge desselben Fahrzeugs, t = neuer/geänderter Eintrag.
+// Liter: ab literGrenze. Literpreis: außerhalb 0,80–3,50 €/l oder > 30 % neben dem Median der bis zu 3 Tankungen davor
+// (höchstens 180 Tage alt; Median, damit ein einzelner Ausreißer – Tanken im Ausland, gespeicherter Tippfehler – nicht nachwirkt).
+// Verbrauch: > 40 % neben dem eigenen Median (ab 3 Werten), sonst außerhalb 3–25 l/100 km. Liefert [{art, wert, ref}].
+function median(a){ const s = a.slice().sort((x, y) => x - y); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; }
+function auffaellig(list, t, literGrenze){
+  const aus = [];
+  if (t.liter >= literGrenze) aus.push({ art: 'liter', wert: t.liter, ref: literGrenze });
+  const { s, werte } = auswerten(list.concat([t]));
+  const lp = werte.get(t.id).literpreis;
+  if (lp != null){
+    const vor = [];
+    for (let i = s.indexOf(t) - 1; i >= 0 && vor.length < 3; i--){
+      const p = werte.get(s[i].id).literpreis;
+      if (p != null && (Date.parse(t.datum) - Date.parse(s[i].datum)) / 864e5 <= 180) vor.push(p);
+    }
+    const ref = median(vor);
+    if (lp < 0.8 || lp > 3.5 || (ref != null && Math.abs(lp / ref - 1) > 0.30)) aus.push({ art: 'preis', wert: lp, ref });
+  }
+  const v = werte.get(t.id).verbrauch;
+  if (v != null){
+    const andere = s.filter(e => e !== t).map(e => werte.get(e.id).verbrauch).filter(x => x != null);
+    const med = andere.length >= 3 ? median(andere) : null;
+    if (med != null ? (v < 0.6 * med || v > 1.4 * med) : (v < 3 || v > 25)) aus.push({ art: 'verbrauch', wert: v, ref: med });
+  }
+  return aus;
+}
 // ---------- Ende Rechenkern ----------
 
 const BILD = {
@@ -546,7 +573,7 @@ function parseZahl(s){
 }
 function zahlText(x){ return x == null ? '' : String(x).replace('.', ','); }
 function lade(k, fallback){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (_) { return fallback; } }
-function speichere(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+function speichere(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } }
 function heuteISO(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
 function datumLang(iso){ const [j,m,t] = iso.split('-').map(Number); return new Date(j, m-1, t).toLocaleDateString('de-DE', { weekday:'short', day:'numeric', month:'short', year:'numeric' }); }
 function datumKurz(iso){ const [j,m,t] = iso.split('-'); return t + '.' + m + '.' + j; }
@@ -578,6 +605,7 @@ function meine(){ return eintraege.filter(e => e.fz === einst.aktiv); }
 function festschreiben(){ for (const f of einst.fahrzeuge) auswerten(eintraege.filter(e => e.fz === f.id)); }   // km je Fahrzeug getrennt ableiten
 let bearbeite = null;   // id des Eintrags, der gerade bearbeitet wird
 let hervorAus = false, kameraAus = false;                    // Führung: Kilometer-Hervorhebung / Kamera-Knopf weggetippt
+const bestaetigt = new Set();                                // schon gezeigte Zahlendreher-Hinweise: nochmal speichern = gewollt
 
 const fDatum = $('f-datum'), fLiter = $('f-liter'), fPreis = $('f-preis'), fKm = $('f-km'), fStand = $('f-stand'), fVoll = $('f-voll');
 const felder = [fDatum, fLiter, fPreis, fKm, fStand];
@@ -648,7 +676,7 @@ function unveraendert(){
 function hatVorStand(){ return meine().some(e => e.id !== bearbeite && e.stand != null); }
 
 function formularLeeren(){
-  bearbeite = null; hervorAus = kameraAus = false;          // neue Tankung: Führung von vorn
+  bearbeite = null; hervorAus = kameraAus = false; bestaetigt.clear();   // neue Tankung: Führung und Hinweise von vorn
   fDatum.value = heuteISO(); fLiter.value = ''; fPreis.value = ''; fKm.value = ''; fStand.value = ''; fVoll.checked = true;
   try { localStorage.removeItem(SCHL.entwurf); } catch (_) {}
 }
@@ -1204,14 +1232,20 @@ $('fk-uebernehmen').addEventListener('click', () => {
   const e = fotoErgebnis; fotoZu();
   fLiter.value = fmt(e.liter, 2); fPreis.value = fmt(e.betrag, 2);
   speichereEntwurf(); render();
-  showInfo('Übernommen – Kilometer eintragen, dann speichern', 3);
+  showInfo(parseZahl(kmFeld().value) > 0 ? 'Übernommen – jetzt speichern' : 'Übernommen – Kilometer eintragen, dann speichern', 3);
 });
 
 // ---------- Speichern / Bearbeiten / Löschen ----------
 function fehler(text, feld){ showInfo(text, 3, feld); feld.focus(); }
 // Weicher Hinweis gegen Zahlendreher: Tank 63 l Nennvolumen, bis zum Rand schon 64 l – nie sperren
 const LITER_HINWEIS = 66;
-let literBestaetigt = null;                // gleicher Wert ein zweites Mal gespeichert = gewollt
+function hinweisText(h){
+  const nochmal = ' Sonst nochmal speichern.';
+  if (h.art === 'liter') return fmt(h.wert, 2) + ' l – mehr als in den Tank passt. Zahlendreher?' + nochmal;
+  if (h.art === 'preis') return fmt(h.wert, 3) + ' €/l – ' + (h.ref == null ? 'ungewöhnlicher Literpreis'
+    : Math.round(Math.abs(h.wert / h.ref - 1) * 100) + ' % ' + (h.wert > h.ref ? 'über' : 'unter') + ' deinen letzten Tankungen (' + fmt(h.ref, 3) + ')') + '. Liter oder Betrag vertippt?' + nochmal;
+  return fmt(h.wert, 1) + ' l/100 km – ' + (h.ref == null ? 'ungewöhnlicher Verbrauch' : 'sonst im Mittel ' + fmt(h.ref, 1)) + '. Kilometer vertippt?' + nochmal;
+}
 $('formular').addEventListener('submit', ev => {
   ev.preventDefault();
   const a = document.activeElement; if (a && a.blur) a.blur();     // Tastatur schließen, sonst misst die Anpassung falsch
@@ -1221,11 +1255,14 @@ $('formular').addEventListener('submit', ev => {
   if (einst.kmModus === 'stand'){ if (!(t.stand > 0)) return fehler('Kilometerstand fehlt', fStand); }
   else if (!(t.km > 0)) return fehler('Gefahrene Kilometer fehlen', fKm);
   if (unveraendert()){ showInfo('Daten gespeichert – nichts geändert', 2); return; }
-  if (t.liter >= LITER_HINWEIS && literBestaetigt !== t.liter){
-    literBestaetigt = t.liter;
-    showInfo(fmt(t.liter, 2) + ' l – mehr als in den Tank passt. Zahlendreher? Sonst nochmal speichern.', 5, fLiter);
+  for (const h of auffaellig(meine().filter(e => e.id !== t.id), t, LITER_HINWEIS)){
+    const key = h.art + ':' + h.wert;                       // je Hinweis einmal zeigen; gleicher Wert nochmal = gewollt
+    if (bestaetigt.has(key)) continue;
+    bestaetigt.add(key);
+    showInfo(hinweisText(h), 6, h.art === 'liter' ? fLiter : h.art === 'preis' ? fPreis : kmFeld());
     return;
   }
+  const vorher = eintraege.slice(), bearbeiteVorher = bearbeite;
   let meldung;
   if (bearbeite){
     const i = eintraege.findIndex(e => e.id === bearbeite);
@@ -1237,7 +1274,11 @@ $('formular').addEventListener('submit', ev => {
     meldung = 'Eintrag gespeichert';
   }
   festschreiben();                         // abgeleitete km festschreiben (je Fahrzeug)
-  speichere(SCHL.eintraege, eintraege);
+  if (!speichere(SCHL.eintraege, eintraege)){              // Speicher voll/gesperrt: nicht so tun, als wäre gespeichert
+    eintraege = vorher; bearbeite = bearbeiteVorher; festschreiben(); render();
+    showInfo('Nicht gespeichert – das Gerät nimmt gerade nichts an (Speicher voll oder privater Modus). Eingaben bleiben stehen.', 0);
+    return;
+  }
   speichereEntwurf(); render(); if (!$('historie').hidden) renderHistorie();
   showInfo(meldung, 2);
 });
